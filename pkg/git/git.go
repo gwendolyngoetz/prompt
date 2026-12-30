@@ -73,17 +73,8 @@ func GetRepoName() string {
 }
 
 func GetAbsoluteDir() string {
-	out, _ := exec.Command(
-		"git",
-		"rev-parse",
-		"--absolute-git-dir").
-		Output()
-
-	result := strings.TrimSpace(string(out))
-	result = filepath.Dir(result)
-	result = filepath.Base(result)
-
-	return strings.TrimSpace(result)
+	// A submodule's Git directory need not be inside its checkout.
+	return filepath.Base(getTopLevel())
 }
 
 func GetCommonDir() string {
@@ -111,19 +102,24 @@ func getTopLevel() string {
 }
 
 func GetCloneType() CloneType {
-	topLevel := getTopLevel()
-
-	_, err := os.Stat(topLevel)
+	out, err := exec.Command("git", "rev-parse", "--is-inside-work-tree",
+		"--absolute-git-dir", "--git-common-dir").Output()
 	if err != nil {
 		return NoWorkTree
 	}
 
-	info, err := os.Stat(topLevel + "/.git")
-	if err != nil {
+	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if len(parts) != 3 || parts[0] != "true" {
 		return NoWorkTree
 	}
 
-	if info.IsDir() {
+	// Git may report the common directory relative to the current subdirectory.
+	// Only linked worktrees have a Git directory distinct from the common one.
+	commonDir, err := filepath.Abs(parts[2])
+	if err != nil {
+		return NoWorkTree
+	}
+	if filepath.Clean(parts[1]) == commonDir {
 		return NonBareWorkTree
 	}
 
