@@ -43,6 +43,40 @@ func TestGetCloneType(t *testing.T) {
 	}
 }
 
+func changeDir(t *testing.T, dir string) {
+	t.Helper()
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(wd); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PWD", dir)
+}
+
+func TestSymlinkedCheckout(t *testing.T) {
+	root := t.TempDir()
+	checkout := filepath.Join(root, "checkout")
+	if out, err := exec.Command("git", "init", checkout).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(checkout, link); err != nil {
+		t.Skipf("cannot create directory symlink: %v", err)
+	}
+	changeDir(t, link)
+
+	if got := GetCloneType(); got != NonBareWorkTree {
+		t.Errorf("GetCloneType() = %v, want NonBareWorkTree", got)
+	}
+}
+
 func TestSeparateGitDir(t *testing.T) {
 	// Like a submodule, this checkout has a .git file but is not a linked worktree.
 	root := t.TempDir()
@@ -56,18 +90,7 @@ func TestSeparateGitDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := os.Chdir(wd); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if err := os.Chdir(subdir); err != nil {
-		t.Fatal(err)
-	}
+	changeDir(t, subdir)
 
 	if got := GetCloneType(); got != NonBareWorkTree {
 		t.Errorf("GetCloneType() = %v, want NonBareWorkTree", got)

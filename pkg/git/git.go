@@ -103,7 +103,7 @@ func getTopLevel() string {
 
 func GetCloneType() CloneType {
 	out, err := exec.Command("git", "rev-parse", "--is-inside-work-tree",
-		"--absolute-git-dir", "--git-common-dir").Output()
+		"--git-dir", "--git-common-dir").Output()
 	if err != nil {
 		return NoWorkTree
 	}
@@ -113,13 +113,17 @@ func GetCloneType() CloneType {
 		return NoWorkTree
 	}
 
-	// Git may report the common directory relative to the current subdirectory.
-	// Only linked worktrees have a Git directory distinct from the common one.
-	commonDir, err := filepath.Abs(parts[2])
+	// Git can mix absolute and relative paths, and the checkout may be
+	// accessed through a symlink. Compare the directories themselves.
+	gitDir, err := os.Stat(parts[1])
 	if err != nil {
 		return NoWorkTree
 	}
-	if filepath.Clean(parts[1]) == commonDir {
+	commonDir, err := os.Stat(parts[2])
+	if err != nil {
+		return NoWorkTree
+	}
+	if os.SameFile(gitDir, commonDir) {
 		return NonBareWorkTree
 	}
 
